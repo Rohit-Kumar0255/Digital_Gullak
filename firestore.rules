@@ -1,0 +1,246 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Security Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Entity Validation Helpers ---
+    function isValidUserAccount(data, userId) {
+      return data.userId is string &&
+             data.userId == request.auth.uid &&
+             data.userId == userId &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.email is string && data.email.size() <= 120 &&
+             (!('phoneNumber' in data) || (data.phoneNumber is string && data.phoneNumber.size() <= 20)) &&
+             (!('upiId' in data) || (data.upiId is string && data.upiId.size() <= 80)) &&
+             (!('bankAccountMasked' in data) || (data.bankAccountMasked is string && data.bankAccountMasked.size() <= 80)) &&
+             data.balancePaise is int && data.balancePaise >= 0 &&
+             data.totalDepositedPaise is int && data.totalDepositedPaise >= 0 &&
+             data.totalWithdrawnPaise is int && data.totalWithdrawnPaise >= 0 &&
+             data.depositCount is int && data.depositCount >= 0 &&
+             data.goalRemindersEnabled is bool &&
+             data.monthlySummaryEnabled is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTransaction(data, userId, transactionId) {
+      return data.userId is string &&
+             data.userId == request.auth.uid &&
+             data.userId == userId &&
+             data.referenceCode is string && data.referenceCode.size() >= 6 && data.referenceCode.size() <= 40 &&
+             data.clientRequestId is string && data.clientRequestId == transactionId &&
+             data.type in ['DEPOSIT', 'WITHDRAWAL'] &&
+             data.status in ['SUCCESS', 'FAILED'] &&
+             data.mode == 'DEMO_VIRTUAL' &&
+             data.amountPaise is int && data.amountPaise > 0 && data.amountPaise <= 10000000 &&
+             data.feePaise is int && data.feePaise >= 0 && data.feePaise <= 50000 &&
+             data.netAmountPaise is int && data.netAmountPaise > 0 && data.netAmountPaise <= 10000000 &&
+             data.paymentMethod is string && data.paymentMethod.size() >= 2 && data.paymentMethod.size() <= 40 &&
+             data.destinationOrSource is string && data.destinationOrSource.size() >= 2 && data.destinationOrSource.size() <= 100 &&
+             (!('note' in data) || (data.note is string && data.note.size() <= 140)) &&
+             (!('failureReason' in data) || (data.failureReason is string && data.failureReason.size() <= 140)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidGoal(data, userId) {
+      return data.userId is string &&
+             data.userId == request.auth.uid &&
+             data.userId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 60 &&
+             data.cadence in ['DAILY', 'WEEKLY', 'MONTHLY'] &&
+             data.targetAmountPaise is int && data.targetAmountPaise >= 1000 && data.targetAmountPaise <= 100000000 &&
+             data.savedAmountPaise is int && data.savedAmountPaise >= 0 && data.savedAmountPaise <= 100000000 &&
+             data.status in ['ACTIVE', 'COMPLETED'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidNotification(data, userId) {
+      return data.userId is string &&
+             data.userId == request.auth.uid &&
+             data.userId == userId &&
+             data.type in ['DEPOSIT_SUCCESS', 'WITHDRAWAL_SUCCESS', 'PAYMENT_FAILED', 'GOAL_REMINDER', 'MONTHLY_SUMMARY'] &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+             data.message is string && data.message.size() >= 1 && data.message.size() <= 240 &&
+             data.readFlag is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- Collection Match Blocks ---
+    match /users/{userId} {
+      allow get, list: if isSignedIn() && isOwner(userId);
+
+      allow create: if isSignedIn() &&
+                       isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserAccount(incoming(), userId) &&
+                       incoming().balancePaise == 0 &&
+                       incoming().totalDepositedPaise == 0 &&
+                       incoming().totalWithdrawnPaise == 0 &&
+                       incoming().depositCount == 0 &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'email', 'balancePaise',
+                         'totalDepositedPaise', 'totalWithdrawnPaise', 'depositCount',
+                         'goalRemindersEnabled', 'monthlySummaryEnabled', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'email', 'phoneNumber', 'upiId',
+                         'bankAccountMasked', 'balancePaise', 'totalDepositedPaise',
+                         'totalWithdrawnPaise', 'depositCount', 'goalRemindersEnabled',
+                         'monthlySummaryEnabled', 'createdAt', 'updatedAt'
+                       ]);
+
+      allow update: if isSignedIn() &&
+                       isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserAccount(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().email == existing().email &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Action 1: Profile & notification preferences update
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'displayName', 'phoneNumber', 'upiId', 'bankAccountMasked',
+                             'goalRemindersEnabled', 'monthlySummaryEnabled', 'updatedAt'
+                           ])
+                         ) ||
+                         // Action 2: Verified deposit ledger increment
+                         (
+                           incoming().balancePaise > existing().balancePaise &&
+                           incoming().totalDepositedPaise > existing().totalDepositedPaise &&
+                           incoming().depositCount == existing().depositCount + 1 &&
+                           incoming().totalWithdrawnPaise == existing().totalWithdrawnPaise &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'balancePaise', 'totalDepositedPaise', 'depositCount', 'updatedAt'
+                           ])
+                         ) ||
+                         // Action 3: Verified withdrawal ledger decrement (never negative)
+                         (
+                           incoming().balancePaise < existing().balancePaise &&
+                           incoming().balancePaise >= 0 &&
+                           incoming().totalWithdrawnPaise > existing().totalWithdrawnPaise &&
+                           incoming().totalDepositedPaise == existing().totalDepositedPaise &&
+                           incoming().depositCount == existing().depositCount &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'balancePaise', 'totalWithdrawnPaise', 'updatedAt'
+                           ])
+                         )
+                       );
+
+      allow delete: if false;
+
+      match /transactions/{transactionId} {
+        allow get, list: if isSignedIn() && isOwner(userId);
+
+        allow create: if isSignedIn() &&
+                         isOwner(userId) &&
+                         isValidId(transactionId) &&
+                         isValidTransaction(incoming(), userId, transactionId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'referenceCode', 'clientRequestId', 'type', 'status',
+                           'mode', 'amountPaise', 'feePaise', 'netAmountPaise',
+                           'paymentMethod', 'destinationOrSource', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'referenceCode', 'clientRequestId', 'type', 'status',
+                           'mode', 'amountPaise', 'feePaise', 'netAmountPaise',
+                           'paymentMethod', 'destinationOrSource', 'note', 'failureReason',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         exists(/databases/$(database)/documents/users/$(userId));
+
+        // Immutable financial audit log
+        allow update, delete: if false;
+      }
+
+      match /goals/{goalId} {
+        allow get, list: if isSignedIn() && isOwner(userId);
+
+        allow create: if isSignedIn() &&
+                         isOwner(userId) &&
+                         isValidId(goalId) &&
+                         isValidGoal(incoming(), userId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'title', 'cadence', 'targetAmountPaise',
+                           'savedAmountPaise', 'status', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'title', 'cadence', 'targetAmountPaise',
+                           'savedAmountPaise', 'status', 'createdAt', 'updatedAt'
+                         ]) &&
+                         exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isSignedIn() &&
+                         isOwner(userId) &&
+                         isValidId(goalId) &&
+                         isValidGoal(incoming(), userId) &&
+                         existing().status != 'COMPLETED' &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'cadence', 'targetAmountPaise', 'savedAmountPaise',
+                           'status', 'updatedAt'
+                         ]);
+
+        allow delete: if isSignedIn() && isOwner(userId) && isValidId(goalId);
+      }
+
+      match /notifications/{notificationId} {
+        allow get, list: if isSignedIn() && isOwner(userId);
+
+        allow create: if isSignedIn() &&
+                         isOwner(userId) &&
+                         isValidId(notificationId) &&
+                         isValidNotification(incoming(), userId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'type', 'title', 'message', 'readFlag',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'type', 'title', 'message', 'readFlag',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isSignedIn() &&
+                         isOwner(userId) &&
+                         isValidId(notificationId) &&
+                         isValidNotification(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'readFlag', 'updatedAt'
+                         ]);
+
+        allow delete: if isSignedIn() && isOwner(userId) && isValidId(notificationId);
+      }
+    }
+  }
+}

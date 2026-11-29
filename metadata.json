@@ -1,0 +1,6 @@
+{
+  "name": "Digital Gullak",
+  "description": "Your personal digital savings bank inspired by the traditional Indian Gullak with virtual demo deposits, withdrawals, goals, and statement history.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

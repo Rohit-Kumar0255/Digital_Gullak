@@ -1,0 +1,287 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Digital Gullak account ledger and profile preferences for an authenticated user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the account owner."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User full name."
+        },
+        "email": {
+          "type": "string",
+          "description": "Account email address."
+        },
+        "phoneNumber": {
+          "type": "string",
+          "description": "Optional user mobile number."
+        },
+        "upiId": {
+          "type": "string",
+          "description": "Saved default UPI ID for deposits and withdrawals."
+        },
+        "bankAccountMasked": {
+          "type": "string",
+          "description": "Verified bank account summary label."
+        },
+        "balancePaise": {
+          "type": "integer",
+          "description": "Current virtual savings balance in paise (>= 0)."
+        },
+        "totalDepositedPaise": {
+          "type": "integer",
+          "description": "Cumulative verified deposits in paise."
+        },
+        "totalWithdrawnPaise": {
+          "type": "integer",
+          "description": "Cumulative completed withdrawals in paise."
+        },
+        "depositCount": {
+          "type": "integer",
+          "description": "Total number of verified deposits."
+        },
+        "goalRemindersEnabled": {
+          "type": "boolean",
+          "description": "Whether daily savings goal reminders are enabled."
+        },
+        "monthlySummaryEnabled": {
+          "type": "boolean",
+          "description": "Whether monthly savings summary notifications are enabled."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of account creation (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest account update (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "email",
+        "balancePaise",
+        "totalDepositedPaise",
+        "totalWithdrawnPaise",
+        "depositCount",
+        "goalRemindersEnabled",
+        "monthlySummaryEnabled",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GullakTransaction": {
+      "title": "GullakTransaction",
+      "description": "Immutable deposit or withdrawal transaction record in demo virtual currency.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "referenceCode": {
+          "type": "string",
+          "description": "Human-readable transaction reference ID."
+        },
+        "clientRequestId": {
+          "type": "string",
+          "description": "Unique idempotency key preventing duplicate transactions."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["DEPOSIT", "WITHDRAWAL"],
+          "description": "Transaction direction."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["SUCCESS", "FAILED"],
+          "description": "Verified payment or withdrawal execution status."
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["DEMO_VIRTUAL"],
+          "description": "Explicitly marks virtual/demo funds separate from real money."
+        },
+        "amountPaise": {
+          "type": "integer",
+          "description": "Principal transaction amount in paise."
+        },
+        "feePaise": {
+          "type": "integer",
+          "description": "Applicable processing fee in paise."
+        },
+        "netAmountPaise": {
+          "type": "integer",
+          "description": "Net amount credited or settled in paise."
+        },
+        "paymentMethod": {
+          "type": "string",
+          "description": "Payment channel used (e.g., Google Pay, PhonePe, Paytm, Bank IMPS)."
+        },
+        "destinationOrSource": {
+          "type": "string",
+          "description": "UPI ID or masked bank account label."
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional user memo or goal label."
+        },
+        "failureReason": {
+          "type": "string",
+          "description": "Reason if payment verification failed."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of transaction creation (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "referenceCode",
+        "clientRequestId",
+        "type",
+        "status",
+        "mode",
+        "amountPaise",
+        "feePaise",
+        "netAmountPaise",
+        "paymentMethod",
+        "destinationOrSource",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SavingsGoal": {
+      "title": "SavingsGoal",
+      "description": "User-defined daily, weekly, or monthly savings goal.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "title": {
+          "type": "string",
+          "description": "Goal name."
+        },
+        "cadence": {
+          "type": "string",
+          "enum": ["DAILY", "WEEKLY", "MONTHLY"],
+          "description": "Goal cadence."
+        },
+        "targetAmountPaise": {
+          "type": "integer",
+          "description": "Target savings goal in paise."
+        },
+        "savedAmountPaise": {
+          "type": "integer",
+          "description": "Progress saved toward this goal in paise."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ACTIVE", "COMPLETED"],
+          "description": "Goal completion status."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "cadence",
+        "targetAmountPaise",
+        "savedAmountPaise",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GullakNotification": {
+      "title": "GullakNotification",
+      "description": "In-app notification alert for deposits, withdrawals, goal reminders, and monthly summaries.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["DEPOSIT_SUCCESS", "WITHDRAWAL_SUCCESS", "PAYMENT_FAILED", "GOAL_REMINDER", "MONTHLY_SUMMARY"],
+          "description": "Notification category."
+        },
+        "title": {
+          "type": "string",
+          "description": "Alert headline."
+        },
+        "message": {
+          "type": "string",
+          "description": "Alert details."
+        },
+        "readFlag": {
+          "type": "boolean",
+          "description": "Whether the notification has been read."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "type",
+        "title",
+        "message",
+        "readFlag",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Stores each user's Digital Gullak account ledger and profile settings."
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/GullakTransaction" },
+      "description": "Stores immutable deposit and withdrawal audit records for the user."
+    },
+    "/users/{userId}/goals/{goalId}": {
+      "schema": { "$ref": "#/entities/SavingsGoal" },
+      "description": "Stores daily, weekly, and monthly savings goals for the user."
+    },
+    "/users/{userId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/GullakNotification" },
+      "description": "Stores deposit/withdrawal alerts, reminders, and monthly summaries."
+    }
+  }
+}
